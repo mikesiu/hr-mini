@@ -18,7 +18,7 @@ from api import auth, employees, employment, leaves, salary, work_permits, expen
 app = FastAPI(
     title="HR Mini API",
     description="HR Management System API",
-    version="2.2.1"
+    version="2.3.0"
 )
 
 # Request logging middleware
@@ -108,6 +108,12 @@ try:
     ensure_work_permit_schema()
 except Exception as e:
     print(f"Work permit schema check failed: {e}")
+
+try:
+    from repos.leave_repo import ensure_leave_schema
+    ensure_leave_schema()
+except Exception as e:
+    print(f"Leave schema check failed: {e}")
 
 # Serve the React production build when present (single-server / desktop mode).
 from app_paths import frontend_build_dir

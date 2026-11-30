@@ -14,6 +14,7 @@ class Leave(Base):
     days = Column(Float, nullable=False)
     status = Column(String(50), default="Active")
     note = Column(String(500))
+    form_path = Column(String(1000))
     created_by = Column(String(100))
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

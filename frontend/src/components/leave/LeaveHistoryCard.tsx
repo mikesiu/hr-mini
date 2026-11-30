@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FilterX,
+  FileText,
   Pencil,
   Search,
   Trash2,
@@ -50,6 +51,7 @@ interface LeaveHistoryCardProps {
   loading: boolean;
   onEdit: (leave: Leave) => void;
   onDelete: (leave: Leave) => void;
+  onOpenForm: (leave: Leave) => void;
 }
 
 type SortOrder = 'newest' | 'oldest';
@@ -73,6 +75,7 @@ const LeaveHistoryCard: React.FC<LeaveHistoryCardProps> = ({
   loading,
   onEdit,
   onDelete,
+  onOpenForm,
 }) => {
   const [typeFilter, setTypeFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState(ALL);
@@ -356,6 +359,9 @@ const LeaveHistoryCard: React.FC<LeaveHistoryCardProps> = ({
                     </TableCell>
                     <TableCell className="px-3">
                       <div className="flex items-center justify-end gap-0.5">
+                        {leave.form_path
+                          ? iconAction('Open form', <FileText />, () => onOpenForm(leave))
+                          : null}
                         {iconAction('Edit', <Pencil />, () => onEdit(leave))}
                         {iconAction(
                           'Delete',

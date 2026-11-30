@@ -406,7 +406,7 @@ class LeaveBase(BaseModel):
     remarks: Optional[str] = None
 
 class LeaveCreate(LeaveBase):
-    pass
+    form_path: Optional[str] = None
 
 class LeaveUpdate(BaseModel):
     leave_type_id: Optional[int] = None
@@ -418,6 +418,7 @@ class LeaveUpdate(BaseModel):
     approved_by: Optional[int] = None
     approved_at: Optional[datetime] = None
     remarks: Optional[str] = None
+    form_path: Optional[str] = None
 
 class CalculateLeaveDaysRequest(BaseModel):
     employee_id: str
@@ -430,8 +431,57 @@ class CalculateLeaveDaysResponse(BaseModel):
     end_date: date
     employee_id: str
 
+class LeaveScanFolderRequest(BaseModel):
+    folder_path: Optional[str] = None
+    initial_path: Optional[str] = None
+
+class LeaveScanFile(BaseModel):
+    name: str
+    path: str
+    size: int
+
+class LeaveScanFolderResponse(BaseModel):
+    folder_path: Optional[str] = None
+    cancelled: bool = False
+    files: List[LeaveScanFile] = []
+
+class LeaveScanReadRequest(BaseModel):
+    file_path: str
+    company_id: Optional[str] = None
+
+class LeaveScanEmployeeMatch(BaseModel):
+    id: str
+    full_name: str
+    first_name: str = ""
+    last_name: str = ""
+    score: float
+
+class LeaveScanReadResponse(BaseModel):
+    form_path: str
+    employee_id: Optional[str] = None
+    employee_name_on_form: Optional[str] = None
+    employee_matches: List[LeaveScanEmployeeMatch] = []
+    leave_type_id: Optional[int] = None
+    leave_type_on_form: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    days: Optional[float] = None
+    reason: Optional[str] = None
+    warnings: List[str] = []
+
+class LeaveOpenFormRequest(BaseModel):
+    file_path: str
+
+class LeavePickFileRequest(BaseModel):
+    initial_path: Optional[str] = None
+
+class LeavePickFileResponse(BaseModel):
+    path: Optional[str] = None
+    cancelled: bool = False
+
 class LeaveResponse(LeaveBase):
     id: int
+    form_path: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
     employee: Optional[EmployeeResponse] = None

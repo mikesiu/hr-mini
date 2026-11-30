@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional, Tuple
 
-from repos.leave_repo import sum_days, list_overlapping_leaves, leave_day_portion
+from repos.leave_repo import sum_days, list_overlapping_leaves, leave_day_portion, get_leave, get_leave_type_by_code
 from repos.employee_repo_ext import get_employee, is_employee_eligible_for_sick_leave
 # MySQL-only configuration - no DB_PATH needed
 
@@ -32,6 +32,7 @@ class BalanceResult:
     ok: bool
     reason: str
     remaining: float
+    kind: str = "ok"
 
 
 def _is_half_day(amount: float) -> bool:
@@ -339,20 +340,28 @@ def can_approve_leave(employee_id: str, leave_type_code: str, start: date, end: 
         employee_id, start, end, days, exclude_leave_id=exclude_leave_id
     )
     if conflict:
-        return BalanceResult(False, conflict, 0.0)
+        return BalanceResult(False, conflict, 0.0, "conflict")
 
     # 2) Entitlement checks
-    if leave_type_code.upper() == "SICK":
+    code = leave_type_code.upper()
+    if code == "SICK":
         # Check 90-day employment requirement
         if not is_employee_eligible_for_sick_leave(employee_id, as_of):
-            return BalanceResult(False, "Employee must be employed for at least 90 days to be eligible for sick leave.", 0.0)
-        
-        rem = get_sick_remaining(employee_id, as_of)
-        if days > rem:
-            return BalanceResult(False, f"Insufficient Sick balance. Remaining {rem} day(s).", rem)
-        return BalanceResult(True, "OK", rem - days)
+            return BalanceResult(
+                False,
+                "Employee must be employed for at least 90 days to be eligible for sick leave.",
+                0.0,
+                "eligibility",
+            )
 
-    if leave_type_code.upper() == "VAC":
+        rem = get_sick_remaining(employee_id, as_of) + _days_already_counted(
+            employee_id, code, hire_date, as_of, exclude_leave_id
+        )
+        if days > rem:
+            return BalanceResult(False, f"Insufficient Sick balance. Remaining {rem} day(s).", rem, "balance")
+        return BalanceResult(True, "OK", rem - days, "ok")
+
+    if code == "VAC":
         # Use seniority_start_date if available, otherwise hire_date for vacation calculations
         if not hire_date:
             employee = get_employee(employee_id)
@@ -362,10 +371,41 @@ def can_approve_leave(employee_id: str, leave_type_code: str, start: date, end: 
                 actual_hire_date = None
         else:
             actual_hire_date = hire_date
-        rem = get_vacation_remaining(employee_id, actual_hire_date, as_of)
+        rem = get_vacation_remaining(employee_id, actual_hire_date, as_of) + _days_already_counted(
+            employee_id, code, actual_hire_date, as_of, exclude_leave_id
+        )
         if days > rem:
-            return BalanceResult(False, f"Insufficient Vacation balance. Remaining {rem} day(s).", rem)
-        return BalanceResult(True, "OK", rem - days)
+            return BalanceResult(False, f"Insufficient Vacation balance. Remaining {rem} day(s).", rem, "balance")
+        return BalanceResult(True, "OK", rem - days, "ok")
 
     # Unpaid or other types: allow without balance check
-    return BalanceResult(True, "OK (no balance check)", 0.0)
+    return BalanceResult(True, "OK (no balance check)", 0.0, "ok")
+
+
+def _days_already_counted(
+    employee_id: str,
+    leave_type_code: str,
+    hire_date: date | None,
+    as_of: date,
+    exclude_leave_id: int | None,
+) -> float:
+    """Add an existing leave back when editing it, so it is not counted twice."""
+    if not exclude_leave_id:
+        return 0.0
+    leave = get_leave(exclude_leave_id)
+    if leave is None or leave.employee_id != employee_id or (leave.status or "") == "Cancelled":
+        return 0.0
+    leave_type = get_leave_type_by_code(leave_type_code)
+    if leave_type is None or leave.leave_type_id != leave_type.id:
+        return 0.0
+    if leave_type_code == "SICK":
+        window_start, window_end = calendar_year_window(as_of)
+    elif leave_type_code == "VAC":
+        if not hire_date:
+            return 0.0
+        window_start, window_end = vacation_earned_window(hire_date, as_of)
+    else:
+        return 0.0
+    if leave.start_date <= window_end and leave.end_date >= window_start:
+        return float(leave.days or 0)
+    return 0.0

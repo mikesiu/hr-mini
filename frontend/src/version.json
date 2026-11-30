@@ -1,7 +1,19 @@
 {
-  "version": "2.2.1",
-  "release_date": "2026-11-24",
+  "version": "2.3.0",
+  "release_date": "2026-11-30",
   "history": [
+    {
+      "version": "2.3.0",
+      "date": "2026-11-30",
+      "changes": [
+        "Scan a leave application from a folder. The app reads the dates, leave type, employee name, and reason, then lets you review and edit before saving",
+        "A preview of the scanned form sits beside the review fields",
+        "The form’s file path is stored with the leave so it can be opened later",
+        "If the scan moves to another folder, edit the leave and choose the new file",
+        "Vacation and sick balances are checked before saving. If there is not enough balance, choose another leave type",
+        "The folder picker opens in the last folder you used"
+      ]
+    },
     {
       "version": "2.2.1",
       "date": "2026-11-24",

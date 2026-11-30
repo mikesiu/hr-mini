@@ -32,6 +32,7 @@ export interface Leave {
   approved_by?: number;
   approved_at?: string;
   remarks?: string;
+  form_path?: string;
   created_at: string;
   updated_at?: string;
   employee?: Employee;
@@ -57,6 +58,7 @@ export interface LeaveFormData {
   days_requested: number;
   reason: string;
   status: string;
+  form_path: string;
 }
 
 export type LeaveCategory = 'all' | 'vacation' | 'sick' | 'others';
@@ -91,6 +93,40 @@ export interface LeaveUploadPreviewResponse {
   invalid_rows: number;
   duplicate_rows: number;
   rows: LeaveUploadPreviewRow[];
+}
+
+export interface LeaveScanFile {
+  name: string;
+  path: string;
+  size: number;
+}
+
+export interface LeaveScanFolderResponse {
+  folder_path?: string | null;
+  cancelled: boolean;
+  files: LeaveScanFile[];
+}
+
+export interface LeaveScanEmployeeMatch {
+  id: string;
+  full_name: string;
+  first_name?: string;
+  last_name?: string;
+  score: number;
+}
+
+export interface LeaveScanReadResponse {
+  form_path: string;
+  employee_id?: string | null;
+  employee_name_on_form?: string | null;
+  employee_matches: LeaveScanEmployeeMatch[];
+  leave_type_id?: number | null;
+  leave_type_on_form?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  days?: number | null;
+  reason?: string | null;
+  warnings: string[];
 }
 
 export interface LeaveStats {
@@ -138,3 +174,31 @@ export const LEAVE_CODE_TINT: Record<string, string> = {
 };
 
 export const DEFAULT_LEAVE_TINT = 'bg-muted text-muted-foreground';
+
+export interface LeaveTypeBalances {
+  vacation_remaining: number;
+  sick_remaining: number;
+}
+
+/** Vacation and sick are the only types with a day balance. Other types have no limit. */
+export const trackedBalance = (
+  code: string,
+  balance: LeaveTypeBalances | null | undefined,
+): number | null => {
+  if (!balance) return null;
+  const normalized = code.toUpperCase();
+  if (normalized === 'VAC' || normalized === 'VACATION') return balance.vacation_remaining;
+  if (normalized === 'SICK') return balance.sick_remaining;
+  return null;
+};
+
+export const leaveTypeOptionLabel = (
+  type: LeaveType,
+  balance: LeaveTypeBalances | null | undefined,
+): string => {
+  const left = trackedBalance(type.code, balance);
+  if (!balance) return `${type.name} (${type.code})`;
+  if (left == null) return `${type.name} (${type.code}) — no day limit`;
+  const days = Number.isInteger(left) ? String(left) : String(left);
+  return `${type.name} (${type.code}) — ${days} day${left === 1 ? '' : 's'} left`;
+};

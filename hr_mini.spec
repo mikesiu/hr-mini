@@ -43,6 +43,9 @@ for package in (
     "pandas",
     "openpyxl",
     "dotenv",
+    "pytesseract",
+    "PIL",
+    "pypdfium2",
 ):
     try:
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)

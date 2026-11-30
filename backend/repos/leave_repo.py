@@ -2,24 +2,51 @@ from __future__ import annotations
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import select, and_, func
+from sqlalchemy import inspect, select, and_, func, text
 
-from models.base import SessionLocal
+from models.base import SessionLocal, engine
 from models.leave import Leave
 from models.leave_type import LeaveType
 from services.audit_service import log_action
 from utils.serialization import model_to_dict
 
 
+_schema_ready = False
+
+
+def ensure_leave_schema() -> None:
+    """Add form_path on databases created before scanned leave forms."""
+    global _schema_ready
+    if _schema_ready:
+        return
+
+    inspector = inspect(engine)
+    if "leave" not in inspector.get_table_names():
+        _schema_ready = True
+        return
+
+    columns = {column["name"] for column in inspector.get_columns("leave")}
+    if "form_path" not in columns:
+        quoted = engine.dialect.identifier_preparer.quote("leave")
+        with engine.begin() as conn:
+            conn.execute(text(f"ALTER TABLE {quoted} ADD COLUMN form_path VARCHAR(1000) NULL"))
+    _schema_ready = True
+
+
+def _session():
+    ensure_leave_schema()
+    return SessionLocal()
+
+
 def get_leave_type_by_code(code: str) -> Optional[LeaveType]:
-    with SessionLocal() as session:
+    with _session() as session:
         return session.execute(
             select(LeaveType).where(LeaveType.code == code)
         ).scalar_one_or_none()
 
 
 def list_leaves(employee_id: str, start_from: date | None = None) -> List[Leave]:
-    with SessionLocal() as session:
+    with _session() as session:
         stmt = select(Leave).where(Leave.employee_id == employee_id)
         if start_from:
             stmt = stmt.where(Leave.start_date >= start_from)
@@ -28,7 +55,7 @@ def list_leaves(employee_id: str, start_from: date | None = None) -> List[Leave]
 
 
 def sum_days(employee_id: str, leave_type_code: str, start_date: date, end_date: date) -> float:
-    with SessionLocal() as session:
+    with _session() as session:
         lt = get_leave_type_by_code(leave_type_code)
         if not lt:
             return 0.0
@@ -48,7 +75,7 @@ def sum_days(employee_id: str, leave_type_code: str, start_date: date, end_date:
 
 
 def overlaps(employee_id: str, start: date, end: date) -> bool:
-    with SessionLocal() as session:
+    with _session() as session:
         exists = session.execute(
             select(func.count())
             .select_from(Leave)
@@ -72,7 +99,7 @@ def list_overlapping_leaves(
     exclude_leave_id: int | None = None,
 ) -> List[Leave]:
     """Active (non-cancelled) leaves overlapping [start, end], optionally excluding one id."""
-    with SessionLocal() as session:
+    with _session() as session:
         stmt = (
             select(Leave)
             .where(
@@ -111,11 +138,12 @@ def create_leave(
     days: float,
     note: str | None,
     *,
+    form_path: str | None = None,
     created_by: str | None = None,
     status: str = "Active",
     performed_by: str | None = None,
 ) -> Leave:
-    with SessionLocal() as session:
+    with _session() as session:
         lt = get_leave_type_by_code(leave_type_code)
         if not lt:
             raise ValueError(f"Unknown leave type code '{leave_type_code}'")
@@ -126,6 +154,7 @@ def create_leave(
             end_date=end,
             days=days,
             note=note or "",
+            form_path=form_path,
             created_by=created_by or performed_by or "system",
             status=status,
         )
@@ -144,12 +173,12 @@ def create_leave(
 
 
 def list_leave_types() -> list[LeaveType]:
-    with SessionLocal() as session:
+    with _session() as session:
         return session.execute(select(LeaveType).order_by(LeaveType.code)).scalars().all()
 
 
 def get_leave(leave_id: int) -> Optional[Leave]:
-    with SessionLocal() as session:
+    with _session() as session:
         return session.get(Leave, leave_id)
 
 
@@ -162,9 +191,11 @@ def update_leave(
     days: float | None = None,
     note: str | None = None,
     status: str | None = None,
+    form_path: str | None = None,
+    update_form_path: bool = False,
     performed_by: str | None = None,
 ) -> Leave | None:
-    with SessionLocal() as session:
+    with _session() as session:
         leave = session.get(Leave, leave_id)
         if not leave:
             return None
@@ -186,6 +217,8 @@ def update_leave(
             leave.note = note
         if status is not None:
             leave.status = status
+        if update_form_path:
+            leave.form_path = form_path
 
         session.commit()
         session.refresh(leave)
@@ -202,7 +235,7 @@ def update_leave(
 
 
 def delete_leave(leave_id: int, *, performed_by: str | None = None) -> bool:
-    with SessionLocal() as session:
+    with _session() as session:
         leave = session.get(Leave, leave_id)
         if not leave:
             return False
@@ -223,7 +256,7 @@ def delete_leave(leave_id: int, *, performed_by: str | None = None) -> bool:
 
 def get_leave_for_date(employee_id: str, check_date: date) -> Optional[Leave]:
     """Get leave record that covers a specific date"""
-    with SessionLocal() as session:
+    with _session() as session:
         return session.execute(
             select(Leave)
             .where(
@@ -239,7 +272,7 @@ def get_leave_for_date(employee_id: str, check_date: date) -> Optional[Leave]:
 
 def get_leaves_in_range(employee_id: str, start_date: date, end_date: date) -> List[Leave]:
     """Get all leave records that overlap with a date range"""
-    with SessionLocal() as session:
+    with _session() as session:
         return list(session.execute(
             select(Leave)
             .where(

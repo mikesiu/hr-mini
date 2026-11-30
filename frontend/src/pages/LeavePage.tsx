@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Building2,
   CalendarDays,
+  FileScan,
   HeartPulse,
   Loader2,
   Mail,
@@ -19,6 +20,7 @@ import StatusBadge from '../components/employee/StatusBadge';
 import { getInitials } from '../components/employee/employeeTypes';
 import LeaveEntitlementCard from '../components/leave/LeaveEntitlementCard';
 import LeaveFormDialog from '../components/leave/LeaveFormDialog';
+import LeaveScanDialog from '../components/leave/LeaveScanDialog';
 import LeaveHistoryCard from '../components/leave/LeaveHistoryCard';
 import AppToast from '../components/AppToast';
 import LeaveUploadDialog from '../components/leave/LeaveUploadDialog';
@@ -92,6 +94,8 @@ const LeavePage: React.FC = () => {
   
   // Upload states
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  const [balanceNotice, setBalanceNotice] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewData, setPreviewData] = useState<LeaveUploadPreviewResponse | null>(null);
   const [uploadResult, setUploadResult] = useState<LeaveUploadResponse | null>(null);
@@ -107,6 +111,7 @@ const LeavePage: React.FC = () => {
   const [openingYear, setOpeningYear] = useState(new Date().getFullYear());
   const [deferredCompany, setDeferredCompany] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [browsingForm, setBrowsingForm] = useState(false);
   
   // Form state
   const [formData, setFormData] = useState<LeaveFormData>({
@@ -116,6 +121,7 @@ const LeavePage: React.FC = () => {
     days_requested: 0,
     reason: '',
     status: 'Active',
+    form_path: '',
   });
 
   // Data loading functions
@@ -721,6 +727,7 @@ const LeavePage: React.FC = () => {
   };
 
   const handleFormChange = (field: keyof LeaveFormData, value: any) => {
+    if (field === 'leave_type_id') setBalanceNotice(null);
     const updatedData = { ...formData, [field]: value };
     setFormData(updatedData);
     
@@ -771,9 +778,36 @@ const LeavePage: React.FC = () => {
       setError('Days must be greater than 0 (e.g. 0.5 for a half day)');
       return;
     }
-    
+
+    const leaveType = leaveTypes.find((type) => type.id === formData.leave_type_id);
+    if (!leaveType) {
+      setError('Choose a leave type');
+      return;
+    }
+    if (!formData.start_date || !formData.end_date || formData.start_date > formData.end_date) {
+      setError('Enter a start date and an end date');
+      return;
+    }
+
     try {
       setLoading(true);
+      const check = await leaveAPI.validate({
+        employee_id: selectedEmployee,
+        leave_type_code: leaveType.code,
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+        days: daysRequested,
+      });
+      if (!check.data.valid && (check.data.kind === 'balance' || check.data.kind === 'eligibility')) {
+        setBalanceNotice(check.data.reason);
+        return;
+      }
+      if (!check.data.valid) {
+        setBalanceNotice(null);
+        setError(check.data.reason);
+        return;
+      }
+      setBalanceNotice(null);
       await apiClient.post('/leaves', {
         employee_id: selectedEmployee,
         ...formData,
@@ -801,9 +835,37 @@ const LeavePage: React.FC = () => {
       setError('Days must be greater than 0 (e.g. 0.5 for a half day)');
       return;
     }
-    
+
+    const leaveType = leaveTypes.find((type) => type.id === formData.leave_type_id);
+    if (!leaveType) {
+      setError('Choose a leave type');
+      return;
+    }
+    if (!formData.start_date || !formData.end_date || formData.start_date > formData.end_date) {
+      setError('Enter a start date and an end date');
+      return;
+    }
+
     try {
       setLoading(true);
+      const check = await leaveAPI.validate({
+        employee_id: selectedLeave.employee_id,
+        leave_type_code: leaveType.code,
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+        days: daysRequested,
+        exclude_leave_id: selectedLeave.id,
+      });
+      if (!check.data.valid && (check.data.kind === 'balance' || check.data.kind === 'eligibility')) {
+        setBalanceNotice(check.data.reason);
+        return;
+      }
+      if (!check.data.valid) {
+        setBalanceNotice(null);
+        setError(check.data.reason);
+        return;
+      }
+      setBalanceNotice(null);
       await apiClient.put(`/leaves/${selectedLeave.id}`, {
         ...formData,
         days_requested: daysRequested,
@@ -849,10 +911,26 @@ const LeavePage: React.FC = () => {
       days_requested: 0,
       reason: '',
       status: 'Active',
+      form_path: '',
     });
     setDaysInput('0');
     daysManuallySetRef.current = false;
+    setBalanceNotice(null);
     setSelectedLeave(null);
+  };
+
+  const handleBrowseForm = async () => {
+    try {
+      setBrowsingForm(true);
+      const response = await leaveAPI.pickFile(formData.form_path);
+      if (!response.data.cancelled && response.data.path) {
+        setFormData((prev) => ({ ...prev, form_path: response.data.path }));
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Could not choose the form');
+    } finally {
+      setBrowsingForm(false);
+    }
   };
 
   // Open edit dialog
@@ -865,6 +943,7 @@ const LeavePage: React.FC = () => {
       days_requested: leave.days_requested,
       reason: leave.reason || '',
       status: leave.status,
+      form_path: leave.form_path || '',
     });
     setDaysInput(String(leave.days_requested));
     daysManuallySetRef.current = true;
@@ -1069,6 +1148,10 @@ const LeavePage: React.FC = () => {
           <Button variant="outline" onClick={() => setUploadDialogOpen(true)}>
             <UploadIcon />
             Upload
+          </Button>
+          <Button variant="outline" onClick={() => setScanDialogOpen(true)}>
+            <FileScan />
+            Scan form
           </Button>
           <Button
             onClick={() => {
@@ -1293,6 +1376,14 @@ const LeavePage: React.FC = () => {
             loading={loading}
             onEdit={openEditDialog}
             onDelete={openDeleteDialog}
+            onOpenForm={async (leave) => {
+              if (!leave.form_path) return;
+              try {
+                await leaveAPI.openForm(leave.form_path);
+              } catch (err: any) {
+                setError(err.response?.data?.detail || 'Could not open the scanned form');
+              }
+            }}
           />
         </>
       ) : (
@@ -1316,15 +1407,31 @@ const LeavePage: React.FC = () => {
       )}
 
       {/* Add / Edit leave */}
+      <LeaveScanDialog
+        open={scanDialogOpen}
+        companyId={selectedCompanyId || undefined}
+        leaveTypes={leaveTypes}
+        onClose={() => setScanDialogOpen(false)}
+        onSaved={(employee) => {
+          setScanDialogOpen(false);
+          setSuccess('Leave saved from the scanned form');
+          void handleSearchResultClick(employee);
+        }}
+      />
+
       <LeaveFormDialog
         open={addDialogOpen || editDialogOpen}
         isEditing={editDialogOpen}
         formData={formData}
         daysInput={daysInput}
         leaveTypes={leaveTypes}
+        balances={leaveBalance}
+        balanceNotice={balanceNotice}
         loading={loading}
+        browsingForm={browsingForm}
         onChange={handleFormChange}
         onDaysChange={handleDaysInputChange}
+        onBrowseForm={handleBrowseForm}
         onClose={() => (editDialogOpen ? setEditDialogOpen(false) : setAddDialogOpen(false))}
         onSubmit={editDialogOpen ? handleEditLeave : handleAddLeave}
       />

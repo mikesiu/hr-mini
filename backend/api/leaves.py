@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from typing import List, Optional
 from datetime import date, datetime
+import os
 import pandas as pd
 import io
-from schemas import LeaveCreate, LeaveUpdate, LeaveResponse, LeaveTypeCreate, LeaveTypeUpdate, LeaveTypeResponse, LeaveUploadResponse, LeaveUploadPreviewResponse, LeaveUploadPreviewRow, LeaveUploadError, CalculateLeaveDaysRequest, CalculateLeaveDaysResponse
+from schemas import LeaveCreate, LeaveUpdate, LeaveResponse, LeaveTypeCreate, LeaveTypeUpdate, LeaveTypeResponse, LeaveUploadResponse, LeaveUploadPreviewResponse, LeaveUploadPreviewRow, LeaveUploadError, CalculateLeaveDaysRequest, CalculateLeaveDaysResponse, LeaveScanFolderRequest, LeaveScanFolderResponse, LeaveScanFile, LeaveScanReadRequest, LeaveScanReadResponse, LeaveScanEmployeeMatch, LeaveOpenFormRequest, LeavePickFileRequest, LeavePickFileResponse
 from api.dependencies import get_current_user, require_permission
 import sys
 from pathlib import Path
@@ -18,7 +19,20 @@ from repos.leave_repo import (
     get_leave_type_by_code,
     get_leave as repo_get_leave,
 )
-from repos.employee_repo import get_employee
+from repos.employee_repo import get_employee, search_employees
+from repos.employment_repo import get_current_employment, get_latest_employment
+from services.leave_form_ocr import (
+    LeaveFormOcrError,
+    LeaveTypeRecord,
+    NameRecord,
+    extract_text,
+    list_scan_files,
+    parse_leave_form,
+    pick_file,
+    pick_folder,
+    preview_bytes,
+    resolve_scan_file,
+)
 from utils.leave_calculation import calculate_leave_days_for_employee, calculate_working_days
 from services.leave_service import (
     get_vacation_remaining, 
@@ -43,6 +57,179 @@ async def test_upload(file: UploadFile = File(...)):
     print("TEST UPLOAD ENDPOINT CALLED!")
     print(f"File: {file.filename}, Size: {file.size}, Type: {file.content_type}")
     return {"message": "File received", "filename": file.filename, "size": file.size}
+
+
+def _stored_form_path(form_path: str | None) -> str | None:
+    if form_path is None or not str(form_path).strip():
+        return None
+    try:
+        path = resolve_scan_file(str(form_path).strip())
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    stored = str(path)
+    if len(stored) > 1000:
+        raise HTTPException(status_code=400, detail="The form path is too long to store.")
+    return stored
+
+
+def _scan_employees(company_id: str | None) -> list[NameRecord]:
+    people = search_employees("")
+    records: list[NameRecord] = []
+    for employee in people:
+        if company_id:
+            employment = get_current_employment(employee.id) or get_latest_employment(employee.id)
+            if not employment or employment.company_id != company_id:
+                continue
+        records.append(NameRecord(
+            id=employee.id,
+            full_name=employee.full_name or "",
+            first_name=employee.first_name or "",
+            last_name=employee.last_name or "",
+        ))
+    return records
+
+
+@router.post("/scan/folder", response_model=LeaveScanFolderResponse)
+async def scan_leave_folder(
+    body: LeaveScanFolderRequest | None = None,
+    current_user: dict = Depends(require_permission("leave:create")),
+):
+    """List scanned forms in a folder. With no path, open the Windows folder picker."""
+    try:
+        requested = (body.folder_path or "").strip() if body else ""
+        if not requested:
+            initial = (body.initial_path or "").strip() if body else ""
+            requested = pick_folder(initial or None) or ""
+            if not requested:
+                return LeaveScanFolderResponse(cancelled=True)
+        folder, files = list_scan_files(requested)
+        return LeaveScanFolderResponse(
+            folder_path=folder,
+            files=[LeaveScanFile(**item) for item in files],
+        )
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error reading the folder: {exc}") from exc
+
+
+@router.post("/scan/pick-file", response_model=LeavePickFileResponse)
+async def pick_leave_form_file(
+    body: LeavePickFileRequest | None = None,
+    current_user: dict = Depends(require_permission("leave:edit")),
+):
+    """Choose a scanned form after it has moved to another folder."""
+    try:
+        initial = (body.initial_path or "").strip() if body else ""
+        selected = pick_file(initial or None)
+        if not selected:
+            return LeavePickFileResponse(cancelled=True)
+        path = resolve_scan_file(selected)
+        return LeavePickFileResponse(path=str(path))
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error choosing the form: {exc}") from exc
+
+
+@router.post("/scan/read", response_model=LeaveScanReadResponse)
+async def read_scanned_leave_form(
+    body: LeaveScanReadRequest,
+    current_user: dict = Depends(require_permission("leave:create")),
+):
+    """OCR one scanned form and return a draft for review."""
+    try:
+        path = resolve_scan_file(body.file_path.strip())
+        text = extract_text(str(path))
+        leave_types = [
+            LeaveTypeRecord(id=item.id, code=item.code, name=item.name)
+            for item in repo_list_leave_types()
+        ]
+        parsed = parse_leave_form(text, _scan_employees(body.company_id), leave_types)
+        days = None
+        if parsed.employee and parsed.start_date and parsed.end_date and parsed.start_date <= parsed.end_date:
+            try:
+                days = calculate_leave_days_for_employee(
+                    parsed.employee.id,
+                    parsed.start_date,
+                    parsed.end_date,
+                )
+            except Exception:
+                parsed.warnings.append("Working days could not be calculated. Enter the number of days.")
+        return LeaveScanReadResponse(
+            form_path=str(path),
+            employee_id=parsed.employee.id if parsed.employee else None,
+            employee_name_on_form=parsed.employee_name_on_form,
+            employee_matches=[
+                LeaveScanEmployeeMatch(
+                    id=employee.id,
+                    full_name=employee.full_name,
+                    first_name=employee.first_name,
+                    last_name=employee.last_name,
+                    score=score,
+                )
+                for employee, score in parsed.employee_matches
+            ],
+            leave_type_id=parsed.leave_type.id if parsed.leave_type else None,
+            leave_type_on_form=parsed.leave_type_on_form,
+            start_date=parsed.start_date,
+            end_date=parsed.end_date,
+            days=days,
+            reason=parsed.reason,
+            warnings=parsed.warnings,
+        )
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error reading the form: {exc}") from exc
+
+
+@router.post("/scan/preview")
+async def preview_scanned_leave_form(
+    body: LeaveOpenFormRequest,
+    current_user: dict = Depends(require_permission("leave:create")),
+):
+    """Return the scanned form so the review screen can show it."""
+    try:
+        data, media_type, filename = preview_bytes(body.file_path.strip())
+        safe_name = filename.replace('"', "")
+        return Response(
+            content=data,
+            media_type=media_type,
+            headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+        )
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error previewing the form: {exc}") from exc
+
+
+@router.post("/open-form")
+async def open_leave_form(
+    body: LeaveOpenFormRequest,
+    current_user: dict = Depends(require_permission("leave:view")),
+):
+    """Open a saved leave form in the system viewer."""
+    try:
+        path = resolve_scan_file(body.file_path.strip())
+        os.startfile(str(path))
+        return {"success": True, "message": "File opened successfully"}
+    except LeaveFormOcrError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Error opening the form: {exc}") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error opening the form: {exc}") from exc
 
 # Helper functions for leave upload validation
 def validate_leave_upload_row(
@@ -143,6 +330,7 @@ async def list_leaves(
                 approved_by=None,  # Not stored in current model
                 approved_at=None,  # Not stored in current model
                 remarks=leave.note,
+                form_path=leave.form_path,
                 created_at=leave.created_at,
                 updated_at=leave.updated_at,
                 employee=employee
@@ -185,6 +373,7 @@ async def create_leave_request(
     current_user: dict = Depends(require_permission("leave:create"))
 ):
     """Create a new leave request"""
+    form_path = _stored_form_path(leave_data.form_path)
     try:
         # Get leave type code from leave_type_id
         leave_type = None
@@ -213,6 +402,7 @@ async def create_leave_request(
             end=leave_data.end_date,
             days=leave_data.days_requested,
             note=leave_data.reason,
+            form_path=form_path,
             created_by=current_user.get('username'),
             status=leave_data.status
         )
@@ -232,10 +422,13 @@ async def create_leave_request(
             approved_by=None,
             approved_at=None,
             remarks=leave.note,
+            form_path=leave.form_path,
             created_at=leave.created_at,
             updated_at=leave.updated_at,
             employee=employee
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -281,6 +474,9 @@ async def update_leave_request(
                 raise HTTPException(status_code=400, detail=conflict)
         
         # Update leave using repo
+        fields_set = getattr(leave_data, "model_fields_set", None) or getattr(leave_data, "__fields_set__", set())
+        update_form_path = "form_path" in fields_set
+        stored_form_path = _stored_form_path(leave_data.form_path) if update_form_path else None
         updated_leave = repo_update_leave(
             leave_id=leave_id,
             leave_type_code=leave_type_code,
@@ -289,6 +485,8 @@ async def update_leave_request(
             days=leave_data.days_requested,
             note=leave_data.reason,
             status=leave_data.status,
+            form_path=stored_form_path,
+            update_form_path=update_form_path,
             performed_by=current_user.get('username')
         )
         
@@ -310,10 +508,13 @@ async def update_leave_request(
             approved_by=None,
             approved_at=None,
             remarks=updated_leave.note,
+            form_path=updated_leave.form_path,
             created_at=updated_leave.created_at,
             updated_at=updated_leave.updated_at,
             employee=employee
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -425,6 +626,7 @@ async def validate_leave_request(
     start_date: date,
     end_date: date,
     days: float,
+    exclude_leave_id: Optional[int] = None,
     current_user: dict = Depends(require_permission("leave:view"))
 ):
     """Validate a leave request before creating it"""
@@ -445,13 +647,15 @@ async def validate_leave_request(
             end=end_date,
             days=days,
             hire_date=seniority_date,
-            as_of=today
+            as_of=today,
+            exclude_leave_id=exclude_leave_id,
         )
         
         return {
             "valid": result.ok,
             "reason": result.reason,
-            "remaining_balance": result.remaining
+            "remaining_balance": result.remaining,
+            "kind": result.kind,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error validating leave request: {str(e)}")

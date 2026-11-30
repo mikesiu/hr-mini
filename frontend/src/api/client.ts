@@ -179,6 +179,35 @@ export const leaveAPI = {
       start_date: startDate,
       end_date: endDate,
     }),
+  balance: (employeeId: string) => apiClient.get(`/leaves/balance/${employeeId}`),
+  validate: (params: {
+    employee_id: string;
+    leave_type_code: string;
+    start_date: string;
+    end_date: string;
+    days: number;
+    exclude_leave_id?: number;
+  }) => apiClient.post('/leaves/validate', null, { params }),
+  scanFolder: (folderPath?: string, initialPath?: string) =>
+    apiClient.post(
+      '/leaves/scan/folder',
+      {
+        folder_path: folderPath || null,
+        initial_path: initialPath || null,
+      },
+      { timeout: 180000 },
+    ),
+  readScan: (filePath: string, companyId?: string) =>
+    apiClient.post('/leaves/scan/read', { file_path: filePath, company_id: companyId || null }),
+  previewScan: (filePath: string) =>
+    apiClient.post('/leaves/scan/preview', { file_path: filePath }, { responseType: 'blob' }),
+  openForm: (filePath: string) => apiClient.post('/leaves/open-form', { file_path: filePath }),
+  pickFile: (initialPath?: string) =>
+    apiClient.post(
+      '/leaves/scan/pick-file',
+      { initial_path: initialPath || null },
+      { timeout: 180000 },
+    ),
 };
 
 // Holiday API
