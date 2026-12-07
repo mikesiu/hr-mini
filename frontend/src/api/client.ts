@@ -512,6 +512,16 @@ export const reportsAPI = {
     employee_ids?: string;
     search_term?: string;
   }) => apiClient.get('/reports/vacation-pay-ledger', { params }),
+
+  // Vacation Accrual (accrued unpaid vacation $ as of a date)
+  vacationAccrual: (params?: {
+    end_date?: string;
+    company_id?: string;
+    employee_status?: string;
+    employee_id?: string;
+    employee_ids?: string;
+    search_term?: string;
+  }) => apiClient.get('/reports/vacation-accrual', { params }),
   
   // Salary Analysis Report
   salaryAnalysis: (params?: {

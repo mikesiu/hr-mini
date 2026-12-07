@@ -29,7 +29,7 @@ export const FILTER_CONFIGS: ReportFilterConfig[] = [
     type: 'select',
     label: 'Company',
     description: 'Filter by company',
-    applicableReports: ['employee_directory', 'employment_history', 'leave_balance', 'leave_taken', 'salary_analysis', 'work_permit_status', 'employee_personal_details', 'employee_basic_profile', 'expense_reimbursement', 'vacation_pay_ledger'],
+    applicableReports: ['employee_directory', 'employment_history', 'leave_balance', 'leave_taken', 'salary_analysis', 'work_permit_status', 'employee_personal_details', 'employee_basic_profile', 'expense_reimbursement', 'vacation_pay_ledger', 'vacation_accrual'],
     required: false,
   },
   {
@@ -45,7 +45,7 @@ export const FILTER_CONFIGS: ReportFilterConfig[] = [
     label: 'Status',
     description: 'Employee status',
     options: ['Active', 'On Leave', 'Terminated', 'Probation', 'Active & Probation', 'All'],
-    applicableReports: ['employee_directory', 'employment_history', 'leave_balance', 'leave_taken', 'salary_analysis', 'work_permit_status', 'employee_personal_details', 'employee_basic_profile', 'expense_reimbursement', 'vacation_pay_ledger']
+    applicableReports: ['employee_directory', 'employment_history', 'leave_balance', 'leave_taken', 'salary_analysis', 'work_permit_status', 'employee_personal_details', 'employee_basic_profile', 'expense_reimbursement', 'vacation_pay_ledger', 'vacation_accrual']
   },
   {
     name: 'search_term',
@@ -59,7 +59,7 @@ export const FILTER_CONFIGS: ReportFilterConfig[] = [
     type: 'multiselect',
     label: 'Employees',
     description: 'Select one or more employees (leave empty for all)',
-    applicableReports: ['vacation_pay_ledger']
+    applicableReports: ['vacation_pay_ledger', 'vacation_accrual']
   },
 
   // Universal sorting and grouping filters (apply to all reports)
@@ -135,7 +135,7 @@ export const FILTER_CONFIGS: ReportFilterConfig[] = [
     type: 'date',
     label: 'End Date',
     description: 'Filter by employment end date',
-    applicableReports: ['employment_history', 'leave_taken', 'expense_reimbursement', 'vacation_pay_ledger']
+    applicableReports: ['employment_history', 'leave_taken', 'expense_reimbursement', 'vacation_pay_ledger', 'vacation_accrual']
   },
 
   // Salary Analysis specific filters

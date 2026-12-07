@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, CalendarCheck, CalendarDays, Contact, FileText, History, IdCard, PiggyBank,
+  BadgeCheck, CalendarCheck, CalendarDays, Contact, FileText, History, IdCard, Landmark, PiggyBank,
   Receipt, Users, Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -21,7 +21,7 @@ export const REPORT_CATEGORIES: ReportCategory[] = [
   {
     id: 'leave',
     label: 'Leave & Time',
-    types: ['leave_balance', 'leave_taken', 'vacation_pay_ledger'],
+    types: ['leave_balance', 'leave_taken', 'vacation_pay_ledger', 'vacation_accrual'],
   },
   {
     id: 'compensation',
@@ -38,6 +38,7 @@ export const REPORT_ICONS: Record<string, LucideIcon> = {
   leave_balance: CalendarCheck,
   leave_taken: CalendarDays,
   vacation_pay_ledger: PiggyBank,
+  vacation_accrual: Landmark,
   salary_analysis: Wallet,
   expense_reimbursement: Receipt,
   work_permit_status: BadgeCheck,

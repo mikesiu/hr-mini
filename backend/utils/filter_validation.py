@@ -17,6 +17,7 @@ class ReportType(Enum):
     EMPLOYEE_PERSONAL_DETAILS = "employee_personal_details"
     EMPLOYEE_BASIC_PROFILE = "employee_basic_profile"
     VACATION_PAY_LEDGER = "vacation_pay_ledger"
+    VACATION_ACCRUAL = "vacation_accrual"
 
 class FilterValidationResult:
     def __init__(self, is_valid: bool, errors: List[str], warnings: List[str], applicable_filters: List[str]):
@@ -31,18 +32,18 @@ FILTER_APPLICABILITY = {
     "company_id": [ReportType.EMPLOYEE_DIRECTORY, ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_BALANCE, 
                    ReportType.LEAVE_TAKEN, ReportType.SALARY_ANALYSIS, ReportType.WORK_PERMIT_STATUS, 
                    ReportType.EMPLOYEE_PERSONAL_DETAILS, ReportType.EMPLOYEE_BASIC_PROFILE,
-                   ReportType.VACATION_PAY_LEDGER],
+                   ReportType.VACATION_PAY_LEDGER, ReportType.VACATION_ACCRUAL],
     "department": [ReportType.EMPLOYEE_DIRECTORY, ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_BALANCE, 
                    ReportType.LEAVE_TAKEN, ReportType.SALARY_ANALYSIS, ReportType.WORK_PERMIT_STATUS, 
                    ReportType.EMPLOYEE_PERSONAL_DETAILS, ReportType.EMPLOYEE_BASIC_PROFILE],
     "employee_status": [ReportType.EMPLOYEE_DIRECTORY, ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_BALANCE, 
                         ReportType.LEAVE_TAKEN, ReportType.SALARY_ANALYSIS, ReportType.WORK_PERMIT_STATUS, 
                         ReportType.EMPLOYEE_PERSONAL_DETAILS, ReportType.EMPLOYEE_BASIC_PROFILE,
-                        ReportType.VACATION_PAY_LEDGER],
+                        ReportType.VACATION_PAY_LEDGER, ReportType.VACATION_ACCRUAL],
     "search_term": [ReportType.EMPLOYEE_DIRECTORY, ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_BALANCE, 
                     ReportType.LEAVE_TAKEN, ReportType.SALARY_ANALYSIS, ReportType.WORK_PERMIT_STATUS, 
                     ReportType.EMPLOYEE_PERSONAL_DETAILS, ReportType.EMPLOYEE_BASIC_PROFILE,
-                    ReportType.VACATION_PAY_LEDGER],
+                    ReportType.VACATION_PAY_LEDGER, ReportType.VACATION_ACCRUAL],
     
     # Universal sorting and grouping filters (apply to all reports)
     "sort_by": [ReportType.EMPLOYEE_DIRECTORY, ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_BALANCE, 
@@ -66,7 +67,8 @@ FILTER_APPLICABILITY = {
     
     # Employment History and Leave Taken specific filters
     "start_date": [ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_TAKEN, ReportType.VACATION_PAY_LEDGER],
-    "end_date": [ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_TAKEN, ReportType.VACATION_PAY_LEDGER],
+    "end_date": [ReportType.EMPLOYMENT_HISTORY, ReportType.LEAVE_TAKEN, ReportType.VACATION_PAY_LEDGER,
+                 ReportType.VACATION_ACCRUAL],
     
     # Salary Analysis specific filters
     "pay_type": [ReportType.SALARY_ANALYSIS],

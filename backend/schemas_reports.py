@@ -283,6 +283,30 @@ class VacationPayLedgerReportResponse(BaseModel):
     data: List[VacationPayLedgerData]
     summary: ReportSummary
 
+class VacationAccrualData(BaseModel):
+    """Per-employee accrued (unpaid) vacation value as of a date"""
+    employee_id: str
+    employee_name: str
+    as_of_date: date
+    last_pay_date: Optional[date] = None
+    pay_periods: int = 0
+    vacation_percent: Optional[float] = None
+    opening_balance: float = 0.0
+    opening_balance_missing: bool = False
+    ytd_gross: float = 0.0
+    ytd_benefits: float = 0.0
+    vacation_earned: float = 0.0
+    vacation_earned_expected: Optional[float] = None
+    vacation_paid: float = 0.0
+    accrued_vacation: float = 0.0  # opening + earned - paid
+    vacation_taken_days: float = 0.0
+    vacation_balance_days: float = 0.0
+
+class VacationAccrualReportResponse(BaseModel):
+    success: bool
+    data: List[VacationAccrualData]
+    summary: ReportSummary
+
 class SalaryReportData(BaseModel):
     """Salary data for reports"""
     employee_id: str
@@ -436,3 +460,4 @@ class ReportType(str, Enum):
     EMPLOYEE_PERSONAL_DETAILS = "employee_personal_details"
     EMPLOYEE_BASIC_PROFILE = "employee_basic_profile"
     VACATION_PAY_LEDGER = "vacation_pay_ledger"
+    VACATION_ACCRUAL = "vacation_accrual"

@@ -130,6 +130,9 @@ export default function ReportsPage() {
         case 'vacation_pay_ledger':
           response = await reportsAPI.vacationPayLedger(filters);
           break;
+        case 'vacation_accrual':
+          response = await reportsAPI.vacationAccrual(filters);
+          break;
         case 'salary_analysis':
           response = await reportsAPI.salaryAnalysis(filters);
           break;
@@ -714,6 +717,62 @@ export default function ReportsPage() {
         });
         break;
         
+      case 'vacation_accrual': {
+        const fmt = (n: number) =>
+          new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n || 0);
+        tableHtml += `
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Vac %</th>
+              <th>Opening $</th>
+              <th>YTD Gross</th>
+              <th>YTD Benefits</th>
+              <th>Vac Earned</th>
+              <th>Vac Paid</th>
+              <th>Accrued Vacation $</th>
+              <th>Days Taken</th>
+              <th>Days Balance</th>
+              <th>Last Pay Date</th>
+            </tr>
+          </thead>
+          <tbody>
+        `;
+        reportData.forEach((row: any) => {
+          tableHtml += `
+            <tr>
+              <td><strong>${row.employee_name || 'N/A'}</strong><br><small>${row.employee_id || ''}</small></td>
+              <td>${row.vacation_percent != null ? row.vacation_percent + '%' : ''}</td>
+              <td>${fmt(row.opening_balance)}</td>
+              <td>${fmt(row.ytd_gross)}</td>
+              <td>${fmt(row.ytd_benefits)}</td>
+              <td>${fmt(row.vacation_earned)}</td>
+              <td>${fmt(row.vacation_paid)}</td>
+              <td><strong>${fmt(row.accrued_vacation)}</strong></td>
+              <td>${row.vacation_taken_days ?? 0}</td>
+              <td>${row.vacation_balance_days ?? 0}</td>
+              <td>${formatDateString(row.last_pay_date)}</td>
+            </tr>
+          `;
+        });
+        const total = (key: string) =>
+          reportData.reduce((sum: number, r: any) => sum + Number(r[key] || 0), 0);
+        tableHtml += `
+          <tr style="font-weight:bold;background:#f0f0f0">
+            <td>Total (${reportData.length})</td>
+            <td></td>
+            <td>${fmt(total('opening_balance'))}</td>
+            <td>${fmt(total('ytd_gross'))}</td>
+            <td>${fmt(total('ytd_benefits'))}</td>
+            <td>${fmt(total('vacation_earned'))}</td>
+            <td>${fmt(total('vacation_paid'))}</td>
+            <td>${fmt(total('accrued_vacation'))}</td>
+            <td></td><td></td><td></td>
+          </tr>
+        `;
+        break;
+      }
+
       case 'vacation_pay_ledger':
         tableHtml += `
           <thead>
@@ -978,6 +1037,7 @@ export default function ReportsPage() {
             });
             currentRow++;
 
+            const firstDataRow = currentRow;
             reportData.forEach((record: any) => {
               const row = getTableCells(record);
               row.forEach((cellValue, index) => {
@@ -985,6 +1045,31 @@ export default function ReportsPage() {
               });
               currentRow++;
             });
+
+            if (selectedReportType === 'vacation_accrual' && reportData.length > 0) {
+              const lastDataRow = currentRow - 1;
+              const moneyFmt = '"$"#,##0.00';
+              // Cols: 2 = Vac %, 3-8 = money, 9-10 = days
+              for (let r = firstDataRow; r <= lastDataRow; r++) {
+                worksheet.getCell(r, 2).numFmt = '0.0%';
+                for (let c = 3; c <= 8; c++) worksheet.getCell(r, c).numFmt = moneyFmt;
+              }
+              // Totals row with live SUM formulas
+              const totalRow = currentRow;
+              worksheet.getCell(totalRow, 1).value = `Total (${reportData.length})`;
+              for (let c = 3; c <= 8; c++) {
+                const col = worksheet.getColumn(c).letter;
+                const cell = worksheet.getCell(totalRow, c);
+                cell.value = { formula: `SUM(${col}${firstDataRow}:${col}${lastDataRow})` };
+                cell.numFmt = moneyFmt;
+              }
+              for (let c = 1; c <= headers.length; c++) {
+                const cell = worksheet.getCell(totalRow, c);
+                cell.font = { bold: true };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F5F5' } };
+              }
+              currentRow++;
+            }
           }
 
           worksheet.columns.forEach((column) => {
@@ -1021,6 +1106,12 @@ export default function ReportsPage() {
           'Vacation %', 'Vacation Earned', 'Vacation Balance $', 'Vacation Taken Days',
           'Vacation Taken Dates', 'Vacation Balance Days', 'Sick Taken Days',
           'Sick Taken Dates', 'Sick Balance', 'Opening $',
+        ];
+      case 'vacation_accrual':
+        return [
+          'Employee', 'Vacation %', 'Opening $', 'YTD Gross', 'YTD Benefits', 'Vacation Earned',
+          'Vacation Paid', 'Accrued Vacation $', 'Vacation Days Taken', 'Vacation Days Balance',
+          'Last Pay Date', 'As Of',
         ];
       case 'salary_analysis':
         return ['Employee', 'Position', 'Company', 'Pay Rate', 'Pay Type', 'Effective Date', 'End Date', 'Notes'];
@@ -1095,6 +1186,21 @@ export default function ReportsPage() {
           record.sick_leave_taken_dates || '',
           record.sick_leave_balance ?? 0,
           record.opening_balance ?? 0,
+        ];
+      case 'vacation_accrual':
+        return [
+          `${record.employee_name || 'N/A'} (${record.employee_id || 'N/A'})`,
+          record.vacation_percent != null ? record.vacation_percent / 100 : '',
+          record.opening_balance ?? 0,
+          record.ytd_gross ?? 0,
+          record.ytd_benefits ?? 0,
+          record.vacation_earned ?? 0,
+          record.vacation_paid ?? 0,
+          record.accrued_vacation ?? 0,
+          record.vacation_taken_days ?? 0,
+          record.vacation_balance_days ?? 0,
+          formatDateString(record.last_pay_date),
+          formatDateString(record.as_of_date),
         ];
         case 'salary_analysis':
           return [

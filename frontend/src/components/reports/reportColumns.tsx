@@ -230,6 +230,24 @@ export const getReportColumns = (reportType: string): ReportColumn[] => {
         { header: 'Sick Dates', render: (r) => text(r.sick_leave_taken_dates) },
         { header: 'Sick Bal', align: 'right', render: (r) => num(r.sick_leave_balance ?? 0) },
       ];
+    case 'vacation_accrual':
+      return [
+        employeeCol(),
+        { header: 'Vac %', align: 'right', render: (r) => (r.vacation_percent != null ? <span className="tabular-nums">{r.vacation_percent}%</span> : <Dash />) },
+        { header: 'Opening $', align: 'right', render: (r) => money(r.opening_balance) },
+        { header: 'YTD Gross', align: 'right', render: (r) => money(r.ytd_gross) },
+        { header: 'YTD Benefits', align: 'right', render: (r) => money(r.ytd_benefits) },
+        { header: 'Vac Earned', align: 'right', render: (r) => money(r.vacation_earned) },
+        { header: 'Vac Paid', align: 'right', render: (r) => money(r.vacation_paid) },
+        {
+          header: 'Accrued Vacation $',
+          align: 'right',
+          render: (r) => <span className="font-semibold tabular-nums">{formatCurrency(r.accrued_vacation)}</span>,
+        },
+        { header: 'Days Taken', align: 'right', render: (r) => num(r.vacation_taken_days ?? 0) },
+        { header: 'Days Balance', align: 'right', render: (r) => num(r.vacation_balance_days ?? 0) },
+        { header: 'Last Pay Date', render: (r) => date(r.last_pay_date) },
+      ];
     case 'work_permit_status':
       return [
         employeeCol(),

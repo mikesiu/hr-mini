@@ -24,7 +24,7 @@ from schemas_reports import (
     ReportSummary, EmployeeReportData, EmploymentReportData, 
     LeaveReportData, LeaveBalanceData, LeaveTakenData, SalaryReportData, 
     ExpenseReportData, WorkPermitReportData, EmployeePersonalDetailsData,
-    EmployeeBasicProfileData, VacationPayLedgerData,
+    EmployeeBasicProfileData, VacationPayLedgerData, VacationAccrualData,
     GroupedReportData, GroupedReportResponse, SortField, SortDirection, GroupByField
 )
 
@@ -1654,4 +1654,97 @@ class ReportService:
             import traceback
             traceback.print_exc()
             raise
+
+    def generate_vacation_accrual_report(
+        self, filters: ReportFilterBase
+    ) -> Tuple[List[VacationAccrualData], ReportSummary]:
+        """
+        Accrued (unpaid) vacation value per employee as of a date (default today).
+
+        accrued = opening (Jan 1 brought-forward) + vacation earned − vacation paid,
+        summed over imported payroll lines in the as-of calendar year up to the as-of date.
+        Built on the vacation pay ledger so the numbers always agree with it.
+        """
+        from collections import OrderedDict
+        from decimal import Decimal
+
+        as_of = filters.end_date or date.today()
+        year = as_of.year
+
+        ledger_filters = filters.copy(
+            update={
+                "start_date": date(year, 1, 1),
+                "end_date": date(year, 12, 31),
+            }
+        )
+        ledger_rows, _ = self.generate_vacation_pay_ledger_report(ledger_filters)
+
+        grouped: "OrderedDict[str, list]" = OrderedDict()
+        for row in ledger_rows:
+            if row.pay_date > as_of:
+                continue
+            grouped.setdefault(row.employee_id, []).append(row)
+
+        def _d(v) -> Decimal:
+            return Decimal(str(v or 0))
+
+        report_data: List[VacationAccrualData] = []
+        for employee_id, rows in grouped.items():
+            rows.sort(key=lambda r: (r.pay_date, r.cheque_no or ""))
+            last = rows[-1]
+            first = rows[0]
+
+            earned = sum((_d(r.vacation_amount_earned) for r in rows), Decimal("0"))
+            paid = sum((_d(r.vacation_paid) for r in rows), Decimal("0"))
+            gross = sum((_d(r.gross_pay) for r in rows), Decimal("0"))
+            benefits = sum((_d(r.benefits) for r in rows), Decimal("0"))
+            expected_vals = [r.vacation_earned_expected for r in rows if r.vacation_earned_expected is not None]
+            expected = (
+                float(sum((_d(v) for v in expected_vals), Decimal("0")))
+                if expected_vals else None
+            )
+            opening = _d(first.opening_balance)
+
+            report_data.append(
+                VacationAccrualData(
+                    employee_id=employee_id,
+                    employee_name=last.employee_name,
+                    as_of_date=as_of,
+                    last_pay_date=last.pay_date,
+                    pay_periods=len(rows),
+                    vacation_percent=last.vacation_percent,
+                    opening_balance=float(opening),
+                    opening_balance_missing=bool(first.opening_balance_missing),
+                    ytd_gross=round(float(gross), 2),
+                    ytd_benefits=round(float(benefits), 2),
+                    vacation_earned=round(float(earned), 2),
+                    vacation_earned_expected=round(expected, 2) if expected is not None else None,
+                    vacation_paid=round(float(paid), 2),
+                    accrued_vacation=round(float(opening + earned - paid), 2),
+                    vacation_taken_days=round(sum(float(r.vacation_taken_days or 0) for r in rows), 2),
+                    vacation_balance_days=float(last.vacation_balance_days or 0),
+                )
+            )
+
+        report_data.sort(key=lambda r: (r.employee_name or "").lower())
+
+        total_accrued = round(sum(r.accrued_vacation for r in report_data), 2)
+        summary = ReportSummary(
+            total_records=len(report_data),
+            total_pages=1,
+            current_page=1,
+            generated_at=datetime.now(),
+            filters_applied={
+                k: v
+                for k, v in {
+                    "company_id": filters.company_id,
+                    "as_of": as_of.isoformat(),
+                    "employee_status": filters.employee_status,
+                    "employee_ids": filters.employee_ids,
+                    "total_accrued": total_accrued,
+                }.items()
+                if v is not None and v != ""
+            },
+        )
+        return report_data, summary
 

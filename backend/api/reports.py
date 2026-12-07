@@ -17,7 +17,7 @@ from schemas_reports import (
     EmployeeReportResponse, EmploymentReportResponse, LeaveReportResponse,
     LeaveBalanceReportResponse, LeaveTakenReportResponse, SalaryReportResponse, ExpenseReportResponse,
     WorkPermitReportResponse, EmployeePersonalDetailsReportResponse, EmployeeBasicProfileReportResponse, ExpenseReimbursementReportResponse,
-    VacationPayLedgerReportResponse, ReportType,
+    VacationPayLedgerReportResponse, VacationAccrualReportResponse, ReportType,
     SortField, SortDirection, GroupByField
 )
 
@@ -283,6 +283,37 @@ async def get_vacation_pay_ledger_report(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating vacation pay ledger: {str(e)}")
+
+@router.get("/vacation-accrual", response_model=VacationAccrualReportResponse)
+async def get_vacation_accrual_report(
+    end_date: Optional[date] = Query(None, description="As-of date (default: today)"),
+    company_id: Optional[str] = Query(None, description="Company ID (required)"),
+    employee_status: Optional[str] = Query("Active & Probation", description="Filter by employee status"),
+    employee_id: Optional[str] = Query(None, description="Filter by specific employee ID"),
+    employee_ids: Optional[str] = Query(None, description="Comma-separated employee IDs (multi-select)"),
+    search_term: Optional[str] = Query(None, description="Search term for employee name"),
+    current_user: dict = Depends(require_permission("report:view")),
+):
+    """Accrued (unpaid) vacation value per employee as of a date."""
+    try:
+        if not company_id:
+            raise HTTPException(status_code=400, detail="company_id is required")
+        filters = ReportFilterBase(
+            end_date=end_date or date.today(),
+            company_id=company_id,
+            employee_status=employee_status,
+            employee_id=employee_id,
+            employee_ids=employee_ids,
+            search_term=search_term,
+        )
+        data, summary = report_service.generate_vacation_accrual_report(filters)
+        return VacationAccrualReportResponse(success=True, data=data, summary=summary)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating vacation accrual report: {str(e)}")
 
 @router.get("/salary-analysis", response_model=SalaryReportResponse)
 async def get_salary_analysis_report(
@@ -599,6 +630,8 @@ async def export_report(
             data, summary = report_service.generate_leave_taken_report(filters)
         elif report_type == ReportType.VACATION_PAY_LEDGER.value:
             data, summary = report_service.generate_vacation_pay_ledger_report(filters)
+        elif report_type == ReportType.VACATION_ACCRUAL.value:
+            data, summary = report_service.generate_vacation_accrual_report(filters)
         elif report_type == ReportType.SALARY_ANALYSIS.value:
             data, summary = report_service.generate_salary_analysis_report(
                 SalaryReportFilters(**filters.dict())
@@ -699,6 +732,11 @@ async def get_available_report_types(
                 "type": ReportType.VACATION_PAY_LEDGER.value,
                 "name": "Vacation Pay Ledger",
                 "description": "Pay-period vacation/sick pay ledger for companies with deferred vacation pay"
+            },
+            {
+                "type": ReportType.VACATION_ACCRUAL.value,
+                "name": "Vacation Accrual",
+                "description": "Accrued (unpaid) vacation value per employee as of a date, for deferred vacation pay companies"
             }
         ]
         
@@ -774,6 +812,16 @@ async def get_available_filters(
                 ],
                 "specific_filters": [
                     {"name": "start_date", "type": "date", "label": "Year (any date in year)", "description": "Calendar year for the ledger (uses year of this date)"}
+                ]
+            },
+            ReportType.VACATION_ACCRUAL.value: {
+                "common_filters": [
+                    {"name": "company_id", "type": "select", "label": "Company", "description": "Required — deferred vacation company"},
+                    {"name": "employee_status", "type": "select", "label": "Status", "description": "Employee status", "options": ["Active", "On Leave", "Terminated", "Probation", "Active & Probation", "All"]},
+                    {"name": "employee_ids", "type": "multiselect", "label": "Employees", "description": "Select one or more employees (leave empty for all)"}
+                ],
+                "specific_filters": [
+                    {"name": "end_date", "type": "date", "label": "As of date", "description": "Accrued vacation as of this date (default today)"}
                 ]
             },
             ReportType.SALARY_ANALYSIS.value: {
