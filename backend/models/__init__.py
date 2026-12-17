@@ -19,6 +19,7 @@ from .employee_schedule import EmployeeSchedule
 from .attendance import Attendance
 from .attendance_period_override import AttendancePeriodOverride
 from .vacation_percent_tier import VacationPercentTier
+from .vacation_sage_ack import VacationSageAck
 from .vacation_dollar_opening import VacationDollarOpening
 from .payroll_employee_period import PayrollEmployeePeriod
 from .code_value import CodeValue

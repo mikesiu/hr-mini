@@ -232,6 +232,32 @@ class PayrollImportCommitResponse(BaseModel):
     success: bool
     data: dict
 
+class VacationPercentReminder(BaseModel):
+    employee_id: str
+    employee_name: str
+    company_id: str
+    company_name: str
+    plan_name: str
+    union_member: bool
+    years_of_service: float
+    stored_percent: Optional[float] = None
+    current_percent: float
+    target_percent: float
+    effective_date: date
+    kind: str
+    override: bool = False
+    detail: str
+
+class VacationPercentReminderListResponse(BaseModel):
+    success: bool = True
+    data: List[VacationPercentReminder]
+
+class VacationPercentReminderAckRequest(BaseModel):
+    employee_id: str
+    kind: str
+    effective_date: date
+    percent: float
+
 # Dashboard schemas
 class PayrollCalendarEvent(BaseModel):
     date: date

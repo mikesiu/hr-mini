@@ -27,6 +27,22 @@ from repos.company_repo import get_company_by_id
 router = APIRouter()
 
 
+def _resolved_vacation_percent(emp, company_id: Optional[str]) -> Optional[float]:
+    """Plan rate for display, or the ledger override when that box is checked."""
+    stored = getattr(emp, "vacation_percent", None)
+    override = bool(getattr(emp, "vacation_percent_override", False))
+    if override and stored is not None:
+        return float(stored)
+    try:
+        from services.vacation_percent_service import compute_employee_vacation_percent
+        planned = compute_employee_vacation_percent(emp, company_id)
+        if planned is not None:
+            return float(planned)
+    except Exception as exc:
+        print(f"Vacation percent display skipped for {getattr(emp, 'id', '')}: {exc}")
+    return float(stored) if stored is not None else None
+
+
 def _employee_to_response(emp, company_id=None, company_short_form=None) -> EmployeeResponse:
     return EmployeeResponse(
         id=emp.id,
@@ -50,7 +66,7 @@ def _employee_to_response(emp, company_id=None, company_short_form=None) -> Empl
         remarks=emp.remarks,
         paystub=emp.paystub,
         union_member=emp.union_member,
-        vacation_percent=float(emp.vacation_percent) if getattr(emp, "vacation_percent", None) is not None else None,
+        vacation_percent=_resolved_vacation_percent(emp, company_id),
         vacation_percent_override=bool(getattr(emp, "vacation_percent_override", False)),
         use_mailing_address=emp.use_mailing_address,
         mailing_street=emp.mailing_street,

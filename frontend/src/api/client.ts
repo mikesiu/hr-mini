@@ -306,6 +306,16 @@ export const leavePayrollAPI = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
+  listVacationReminders: (companyId?: string) =>
+    apiClient.get('/leave-payroll/vacation-percent-reminders', {
+      params: { company_id: companyId || undefined },
+    }),
+  ackVacationReminder: (data: {
+    employee_id: string;
+    kind: string;
+    effective_date: string;
+    percent: number;
+  }) => apiClient.post('/leave-payroll/vacation-percent-reminders/ack', data),
 };
 
 // Salary API

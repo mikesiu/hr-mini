@@ -405,8 +405,8 @@ const EmployeeFormTabs: React.FC<EmployeeFormTabsProps> = ({
                   readOnly
                     ? undefined
                     : v.vacation_percent_override
-                      ? 'Manual override'
-                      : 'From company YOS tiers (union / non-union)'
+                      ? 'Used on the vacation ledger instead of the company plan'
+                      : 'From the company plan. Check override only when the ledger should keep a different percent'
                 }
                 inputProps={{
                   disabled: !v.vacation_percent_override,

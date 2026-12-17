@@ -21,6 +21,10 @@ interface VacationTiersEditorProps {
 
 const VacationTiersEditor: React.FC<VacationTiersEditorProps> = ({ formData, setFormData }) => (
   <>
+    <p className="m-0 text-sm text-muted-foreground">
+      Non-union staff follow the Canada law schedule. Union staff follow the collective agreement.
+      People whose percent changes in the next 90 days are listed on the Leave Dashboard so the rate can be updated in Sage.
+    </p>
     {([false, true] as const).map((isUnion) => {
       const groupTiers = formData.vacation_percent_tiers
         .map((t, index) => ({ t, index }))

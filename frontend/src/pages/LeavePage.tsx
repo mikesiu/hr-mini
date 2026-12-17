@@ -22,6 +22,7 @@ import LeaveEntitlementCard from '../components/leave/LeaveEntitlementCard';
 import LeaveFormDialog from '../components/leave/LeaveFormDialog';
 import LeaveScanDialog from '../components/leave/LeaveScanDialog';
 import LeaveHistoryCard from '../components/leave/LeaveHistoryCard';
+import VacationSageReminder from '../components/leave/VacationSageReminder';
 import AppToast from '../components/AppToast';
 import LeaveUploadDialog from '../components/leave/LeaveUploadDialog';
 import {
@@ -1164,6 +1165,8 @@ const LeavePage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <VacationSageReminder companyId={selectedCompanyId} />
 
       {/* Company filter indicator */}
       {isFilterActive && (

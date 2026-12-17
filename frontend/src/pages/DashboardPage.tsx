@@ -4,6 +4,7 @@ import { format, startOfMonth, addMonths } from 'date-fns';
 import { dashboardAPI, holidayAPI } from '../api/client';
 import { useCompanyFilter } from '../hooks/useCompanyFilter';
 import PayrollCalendar from '../components/dashboard/PayrollCalendar';
+import VacationSageReminder from '../components/leave/VacationSageReminder';
 import {
   EVENT_META,
   EVENT_TYPES,
@@ -275,6 +276,8 @@ const DashboardPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <VacationSageReminder companyId={selectedCompanyId} variant="indicator" />
 
       {/* Legend toolbar: pills double as event-type filters */}
       <div

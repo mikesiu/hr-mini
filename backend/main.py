@@ -115,6 +115,12 @@ try:
 except Exception as e:
     print(f"Leave schema check failed: {e}")
 
+try:
+    from services.vacation_percent_reminder import ensure_vacation_sage_ack_schema
+    ensure_vacation_sage_ack_schema()
+except Exception as e:
+    print(f"Vacation reminder schema check failed: {e}")
+
 # Serve the React production build when present (single-server / desktop mode).
 from app_paths import frontend_build_dir
 

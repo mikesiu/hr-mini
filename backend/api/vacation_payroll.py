@@ -10,6 +10,13 @@ from schemas import (
     VacationDollarOpeningListResponse,
     PayrollImportPreviewResponse,
     PayrollImportCommitResponse,
+    VacationPercentReminder,
+    VacationPercentReminderListResponse,
+    VacationPercentReminderAckRequest,
+)
+from services.vacation_percent_reminder import (
+    acknowledge_vacation_reminder,
+    list_vacation_percent_reminders,
 )
 from repos.vacation_payroll_repo import upsert_opening, list_openings, get_opening
 from repos.company_repo import get_company_by_id
@@ -18,6 +25,37 @@ from models.employee import Employee
 from services.payroll_detail_import_service import preview_payroll_import, commit_payroll_import
 
 router = APIRouter()
+
+
+@router.get("/vacation-percent-reminders", response_model=VacationPercentReminderListResponse)
+async def get_vacation_percent_reminders(
+    company_id: Optional[str] = Query(None),
+    current_user: dict = Depends(require_permission("leave:view")),
+):
+    """Staff whose vacation percent should be changed in Sage."""
+    rows = list_vacation_percent_reminders(company_id=company_id)
+    return VacationPercentReminderListResponse(
+        data=[VacationPercentReminder(**row) for row in rows]
+    )
+
+
+@router.post("/vacation-percent-reminders/ack")
+async def ack_vacation_percent_reminder(
+    body: VacationPercentReminderAckRequest,
+    current_user: dict = Depends(require_permission("leave:edit")),
+):
+    """Hide a reminder after the vacation percent is updated in Sage."""
+    try:
+        acknowledge_vacation_reminder(
+            employee_id=body.employee_id,
+            kind=body.kind,
+            effective_date=body.effective_date,
+            percent=body.percent,
+            acknowledged_by=current_user.get("username"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"success": True}
 
 
 @router.get("/vacation-openings", response_model=VacationDollarOpeningListResponse)
